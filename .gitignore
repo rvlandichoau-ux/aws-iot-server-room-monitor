@@ -1,0 +1,14 @@
+certs/
+*.pem
+*.key
+*.crt
+.env*
+config.local.*
+__pycache__/
+*.pyc
+Screenshot*
+Capture*
+_to_delete/
+~$*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,128 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Server room environment monitor. IoT Core thing, storage rule, alert rule, SNS topic and logging.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: serverroom-monitor
+    AllowedPattern: "[a-z0-9-]+"
+  AlertEmail:
+    Type: String
+    Description: Email address that receives threshold alerts
+  MaxTempC:
+    Type: Number
+    Default: 28
+  MinTempC:
+    Type: Number
+    Default: 10
+  MaxHumidityPct:
+    Type: Number
+    Default: 70
+
+Resources:
+  Sensor:
+    Type: AWS::IoT::Thing
+    Properties:
+      ThingName: !Sub "${ProjectName}-sensor-01"
+
+  SensorPolicy:
+    Type: AWS::IoT::Policy
+    Properties:
+      PolicyName: !Sub "${ProjectName}-sensor-policy"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: iot:Connect
+            Resource: !Sub "arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:client/${ProjectName}-sensor-01"
+          - Effect: Allow
+            Action: iot:Publish
+            Resource: !Sub "arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/${ProjectName}/sensor-01/data"
+
+  ReadingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${ProjectName}-readings"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: sensorId, AttributeType: S }
+        - { AttributeName: timestamp, AttributeType: S }
+      KeySchema:
+        - { AttributeName: sensorId, KeyType: HASH }
+        - { AttributeName: timestamp, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${ProjectName}-alerts"
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  RuleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: iot.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: rule-actions
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt ReadingsTable.Arn
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref AlertTopic
+
+  StoreRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      RuleName: !Sub
+        - "${Name}StoreRule"
+        - Name: !Join ["", !Split ["-", !Ref ProjectName]]
+      TopicRulePayload:
+        Sql: !Sub "SELECT *, timestamp() / 1000 + 2592000 AS expiresAt FROM '${ProjectName}/sensor-01/data'"
+        AwsIotSqlVersion: "2016-03-23"
+        RuleDisabled: false
+        Actions:
+          - DynamoDBv2:
+              RoleArn: !GetAtt RuleRole.Arn
+              PutItem:
+                TableName: !Ref ReadingsTable
+
+  AlertRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      RuleName: !Sub
+        - "${Name}AlertRule"
+        - Name: !Join ["", !Split ["-", !Ref ProjectName]]
+      TopicRulePayload:
+        Sql: !Sub "SELECT * FROM '${ProjectName}/sensor-01/data' WHERE temperature > ${MaxTempC} OR temperature < ${MinTempC} OR humidity > ${MaxHumidityPct}"
+        AwsIotSqlVersion: "2016-03-23"
+        RuleDisabled: false
+        Actions:
+          - Sns:
+              TargetArn: !Ref AlertTopic
+              RoleArn: !GetAtt RuleRole.Arn
+              MessageFormat: JSON
+
+Outputs:
+  ThingName:
+    Value: !Ref Sensor
+  PolicyName:
+    Value: !Ref SensorPolicy
+  TableName:
+    Value: !Ref ReadingsTable
+  Topic:
+    Value: !Sub "${ProjectName}/sensor-01/data"
