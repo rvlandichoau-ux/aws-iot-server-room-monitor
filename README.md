@@ -5,7 +5,7 @@
 A small, secure IoT pipeline that mirrors what a network operations centre does by hand. A sensor reports temperature and humidity, every reading is stored, and an email goes out the moment a value leaves its safe range.
 
 **Author:** Reinmar Von Landicho  
-**Status:** Template validated with cfn-lint. Deploy it in your own AWS account and add your own screenshots to `docs/`.  
+**Status:** Template validated with cfn-lint and deployed to AWS in ap-southeast-2, where stack creation completed. The sensor run and alert email are not yet captured.  
 
 ---
 
@@ -65,6 +65,29 @@ A small, secure IoT pipeline that mirrors what a network operations centre does 
 
 The last readings in each run climb past the 28 degree limit, so the alert email should arrive before the run ends.
 
+## Screenshots
+
+Account IDs are masked in every image.
+
+![Stack creation complete](docs/fig01-stack-create-complete.png)
+
+*Figure 1. CloudFormation stack `serverroom-monitor` created in ap-southeast-2.*
+
+![Stack resources](docs/fig02-stack-resources.png)
+
+*Figure 2. The seven resources the stack created.*
+
+![Stack outputs](docs/fig03-stack-outputs.png)
+
+*Figure 3. Stack outputs for the thing, policy, table and topic.*
+
+![IoT rules](docs/fig04-iot-rules.png)
+
+*Figure 4. The storage and alert rules, both active.*
+
+![DynamoDB table](docs/fig05-dynamodb-readings-table.png)
+
+*Figure 5. The readings table, active with `sensorId` as the partition key.*
 ## Clean up
 
 Delete the stack, then deactivate and delete the device certificate.
